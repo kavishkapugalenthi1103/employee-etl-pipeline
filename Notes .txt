@@ -1,0 +1,88 @@
+ERROR 1: while creating a airflow manager (i.e it got failed while creating ) the reason is I tried to popt for auto scale version which is not supported in free trail account then created composer using basic version which worked
+
+
+
+ERROR 2: 403 com.google.api.client.googleapis.json.GoogleJsonResponseException: 403 Forbidden
+GET https://www.googleapis.com/bigquery/v2/projects/project-6ccf1a5e-f400-49a2-8ea/datasets/employee?prettyPrint=false
+{
+  "code" : 403,
+  "errors" : [ {
+    "domain" : "global",
+    "message" : "Access Denied: Dataset project-6ccf1a5e-f400-49a2-8ea:employee: Permission bigquery.datasets.get denied on dataset project-6ccf1a5e-f400-49a2-8ea:employee (or it may not exist).",
+    "reason" : "accessDenied"
+  } ],
+  "message" : "Access Denied: Dataset project-6ccf1a5e-f400-49a2-8ea:employee: Permission bigquery.datasets.get denied on dataset project-6ccf1a5e-f400-49a2-8ea:employee (or it may not exist).",
+  "status" : "PERMISSION_DENIED"
+}
+
+SOLUTION: 
+
+ Added access for service account used by data fusion to run bigquery in dataset level
+    go to dataset
+	share -> manage permission
+	add principle -> enter service account name (which we found in instance details) ->  add role (BQ editor)
+    save	
+ Added access for service account used by data fusion to run bigquery in project level
+   go to google console (i.e left panel)
+   click IAM
+   Grand Access
+   New principals → 437334324460-compute@developer.gserviceaccount.com
+   Select a role → BigQuery → BigQuery Job User
+   Save
+   
+ERROR 3:
+Unable to create Cloud Storage bucket 'bq-sink-bucket-eaab495c-13ca-49c2-802d-26d27bb74133' in the same location ('US') as BigQuery dataset 'project-6ccf1a5e-f400-49a2-8ea.employee'. Please use a bucket that is in the same location as the dataset. com.google.cloud.storage.StorageException: 437334324460-compute@developer.gserviceaccount.com does not have storage.buckets.create access to the Google Cloud project. Permission 'storage.buckets.create' denied on resource (or it may not exist).
+
+EXPLANATION: Data fusion is not able to create a bucket So planned to create a bucket and grand it access to store files by data fusion
+
+SOLUTION:
+	First create a bucket
+	Follow the below steps to grand access to the bucket
+	On that bucket:
+		Permissions
+		Grant access
+		principal: 437334324460-compute@developer.gserviceaccount.com
+		role: Storage Object Admin
+
+WHILE CREATING AIRFLOW I FACED THE BELOW ERROR:
+
+ERROR 1:I get this error when I view the extarct task inside dag 
+
+default-hostname *** Reading remote logs from Cloud Logging. StatusCode.PERMISSION_DENIED: The Service Account used by the Composer environment is missing Composer Worker role. Please grant the role and retry.
+
+EXPLANATION:Your DAG task is running, but when the Airflow UI tries to read task logs in Cloud Composer, the Composer environment service account is missing Composer Worker.
+
+SOLUTION:
+In Google Cloud:
+
+IAM & Admin → IAM → Grant access
+
+Use:
+
+Principal: 437334324460-compute@developer.gserviceaccount.com
+Role: Cloud Composer → Composer Worker
+
+
+ERROR 2:File "/opt/python3.11/lib/python3.11/site-packages/googleapiclient/http.py", line 938, in execute raise HttpError(resp, content, uri=self.uri) googleapiclient.errors.HttpError: <HttpError 403 when requesting https://datafusion.googleapis.com/v1beta1/projects/project-6ccf1a5e-f400-49a2-8ea/locations/us-central1/instances/datafusion-dev?alt=json returned "Permission 'datafusion.instances.get' denied on 'projects/project-6ccf1a5e-f400-49a2-8ea/locations/us-central1/instances/datafusion-dev'". Details: "Permission 'datafusion.instances.get' denied on 'projects/project-6ccf1a5e-f400-49a2-8ea/locations/us-
+
+EXPLANATION: The failing request is coming from Cloud Composer / Airflow, so use the Composer environment service account.
+
+SOLUTION: Do these 4 steps
+1. Open Cloud Composer
+Go to Cloud Composer → Environments
+Open your environment.
+
+2. Find the service account
+On the environment page, look for Service account.
+It will look something like:
+something@project-id.iam.gserviceaccount.com
+Copy that email.
+
+3. Give it Data Fusion access
+Go to Google Cloud → IAM & Admin → IAM
+Click Grant access.
+Fill:
+New principals → paste the service account email
+Role → Cloud Data Fusion → Cloud Data Fusion Viewer
+
+Click Save.
